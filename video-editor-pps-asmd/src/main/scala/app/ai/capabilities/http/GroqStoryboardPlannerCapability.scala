@@ -2,6 +2,7 @@ package app.ai.capabilities.http
 
 import app.ai.capabilities.StoryboardPlannerCapability
 import app.ai.domain.{AIDirectorError, SceneDirective, StoryboardPlan}
+import core.model.{PanDirection, VideoEffect}
 
 import java.net.URI
 import java.net.http.{HttpRequest, HttpResponse}
@@ -35,6 +36,13 @@ final class GroqStoryboardPlannerCapability(
         "l'illuminazione e l'aspetto base del protagonista (MAI oggetti, luoghi o personaggi che appaiono solo nelle scene successive). " +
         "Ogni singolo visual_prompt deve descrivere ESCLUSIVAMENTE ciò che è fisicamente visibile nell'inquadratura di QUEL preciso momento: " +
         "non menzionare mai eventi passati o futuri (es. non scrivere 'prima di incontrare il drago', perché il generatore di immagini disegnerebbe il drago nella scena 1). " +
+        "REGIA CAMERA (camera_motion): scegli per ogni scena il movimento di camera più adatto al contesto: " +
+        "usa fade_in SOLO per la prima scena (scene_number == 1) se l'apertura è calma, atmosferica e priva di forti movimenti (mai dalla scena 2 in poi); " +
+        "usa pan_right o pan_left se c'è uno spostamento orizzontale o una panoramica di un paesaggio; " +
+        "usa pan_up se lo sguardo sale verso l'alto (cielo, montagne, edifici, ascesa); " +
+        "usa pan_down se lo sguardo scende verso il basso (discesa, caduta, vista dall'alto); " +
+        "usa shake (vibrazione molto lieve) se la scena è agitata, frenetica, drammatica o d'azione (esplosioni, corsa, battaglia, paura); " +
+        "usa zoom_in come scelta predefinita per scene calme, introspettive, dialoghi o focus sui dettagli. " +
         "Scrivi narration in italiano scorrevole e coinvolgente per il doppiaggio."
 
     val payload =
@@ -67,10 +75,15 @@ final class GroqStoryboardPlannerCapability(
          |                "properties": {
          |                  "scene_number": { "type": "integer", "description": "Numero progressivo della scena da 1 a N." },
          |                  "shot_type": { "type": "string", "description": "Inquadratura (es. EstablishingWide, DynamicMedium, DramaticCloseUp, FinalPanorama)." },
+         |                  "camera_motion": {
+         |                    "type": "string",
+         |                    "enum": ["fade_in", "pan_right", "pan_left", "pan_up", "pan_down", "shake", "zoom_in"],
+         |                    "description": "Movimento/effetto contestuale: fade_in SOLO per la scena 1 se calma e introduttiva; pan_right/pan_left per movimento orizzontale; pan_up per salita/altezza; pan_down per discesa; shake per azione agitata/caotica; zoom_in per scene calme o focus emotivo."
+         |                  },
          |                  "narration": { "type": "string", "description": "Frase narrativa in italiano per questa scena." },
          |                  "visual_prompt": { "type": "string", "description": "Prompt visivo in inglese per FLUX.1: descrivi SOLO oggetti, personaggi e ambientazione visibili in questa specifica scena, senza mai nominare elementi delle scene successive o precedenti." }
          |                },
-         |                "required": ["scene_number", "shot_type", "narration", "visual_prompt"]
+         |                "required": ["scene_number", "shot_type", "camera_motion", "narration", "visual_prompt"]
          |              }
          |            }
          |          },
@@ -164,13 +177,28 @@ final class GroqStoryboardPlannerCapability(
         shot   <- sObj.get("shot_type").flatMap(_.str)
         narr   <- sObj.get("narration").flatMap(_.str)
         prompt <- sObj.get("visual_prompt").flatMap(_.str)
-      yield SceneDirective(num, shot, narr, prompt)
+      yield
+        val motionRaw = sObj.get("camera_motion").flatMap(_.str).getOrElse("zoom_in")
+        val effect = parseCameraMotion(motionRaw, num)
+        SceneDirective(num, shot, narr, prompt, effect = effect)
     }.sortBy(_.sceneNumber)
 
     if directives.isEmpty then
       break(AIDirectorError("Lo storyboard generato non contiene alcuna scena valida."))
 
     StoryboardPlan(styleBible, directives)
+
+  private def parseCameraMotion(raw: String, sceneNumber: Int): VideoEffect =
+    raw.trim.toLowerCase match
+      case "fade_in" if sceneNumber == 1 => VideoEffect.FadeIn(fadeDuration = 1.5)
+      case "fade_in"                     => VideoEffect.ZoomIn(targetScale = 1.15)
+      case "pan_right"                   => VideoEffect.Pan(PanDirection.LeftToRight, zoomScale = 1.15)
+      case "pan_left"                    => VideoEffect.Pan(PanDirection.RightToLeft, zoomScale = 1.15)
+      case "pan_up"                      => VideoEffect.Pan(PanDirection.BottomToTop, zoomScale = 1.15)
+      case "pan_down"                    => VideoEffect.Pan(PanDirection.TopToBottom, zoomScale = 1.15)
+      case "shake"                       => VideoEffect.Shake(intensity = 1.0, freq = 6.0)
+      case "zoom_in"                     => VideoEffect.ZoomIn(targetScale = 1.15)
+      case _                             => VideoEffect.ZoomIn(targetScale = 1.15)
 
 object GroqStoryboardPlannerCapability:
   private[ai] def scoreGroqModel(id: String): Int =
