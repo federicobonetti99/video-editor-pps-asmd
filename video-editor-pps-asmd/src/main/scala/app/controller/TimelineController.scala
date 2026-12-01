@@ -1,7 +1,7 @@
 package app.controller
 
-import app.ai.capabilities.{AudioGeneratorCapability, ImageGeneratorCapability, IntentParserCapability, StoryboardPlannerCapability}
-import app.ai.capabilities.http.{EdgeAudioGeneratorCapability, GroqStoryboardPlannerCapability, HttpImageGeneratorCapability, HttpIntentParserCapability}
+import app.ai.capabilities.{AudioGeneratorCapability, HierarchicalStoryboardPlannerCapability, ImageGeneratorCapability, IntentParserCapability, StoryboardPlannerCapability}
+import app.ai.capabilities.http.{EdgeAudioGeneratorCapability, GroqStoryActSplitterCapability, GroqStoryboardPlannerCapability, HttpImageGeneratorCapability, HttpIntentParserCapability}
 import app.ai.domain.*
 import app.ai.services.{AIActionOutcome, AIDirectorService, AITimelineService}
 import app.utils.{ImportedMedia, MediaImporter}
@@ -37,7 +37,10 @@ class TimelineController:
   private val intentParser: IntentParserCapability = new HttpIntentParserCapability()
   private val imageGenerator: ImageGeneratorCapability = new HttpImageGeneratorCapability()
   private val audioGenerator: AudioGeneratorCapability = new EdgeAudioGeneratorCapability()
-  private val storyboardPlanner: StoryboardPlannerCapability = new GroqStoryboardPlannerCapability()
+  private val storyboardPlanner: StoryboardPlannerCapability = new HierarchicalStoryboardPlannerCapability(
+    basePlanner = new GroqStoryboardPlannerCapability(),
+    actSplitter = new GroqStoryActSplitterCapability()
+  )
 
   val view: TimelineView = new TimelineView(
     onDeleteRequested = () => handleDelete(),
