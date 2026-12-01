@@ -1,6 +1,6 @@
 package app.ai
 
-import app.ai.capabilities.{HierarchicalStoryboardPlannerCapability, StoryActSplitterCapability, StoryboardPlannerCapability}
+import app.ai.capabilities.{HierarchicalStoryboardPlannerCapability, PlanningPolicy, StoryActSplitterCapability, StoryboardPlannerCapability}
 import app.ai.domain.{AIDirectorError, ActBreakdown, SceneDirective, StoryAct, StoryboardPlan}
 import core.model.VideoEffect
 import org.scalatest.Inside.inside
@@ -48,6 +48,7 @@ class HierarchicalStoryboardPlannerTest extends AnyFlatSpec with Matchers:
     val hierarchical = new HierarchicalStoryboardPlannerCapability(
       basePlanner = recorder,
       actSplitter = splitter,
+      policy = PlanningPolicy.HierarchicalActs,
       twoActsThresholdChars = 650,
       threeActsThresholdChars = 1300
     )
@@ -72,6 +73,7 @@ class HierarchicalStoryboardPlannerTest extends AnyFlatSpec with Matchers:
     val hierarchical = new HierarchicalStoryboardPlannerCapability(
       basePlanner = recorder,
       actSplitter = splitter,
+      policy = PlanningPolicy.HierarchicalActs,
       twoActsThresholdChars = 100,
       threeActsThresholdChars = 500
     )
@@ -101,6 +103,7 @@ class HierarchicalStoryboardPlannerTest extends AnyFlatSpec with Matchers:
     val hierarchical = new HierarchicalStoryboardPlannerCapability(
       basePlanner = recorder,
       actSplitter = splitter,
+      policy = PlanningPolicy.HierarchicalActs,
       twoActsThresholdChars = 100,
       threeActsThresholdChars = 300
     )
@@ -115,5 +118,83 @@ class HierarchicalStoryboardPlannerTest extends AnyFlatSpec with Matchers:
         recorder.receivedPrompts should have size 3
         plan.scenes should have size 6
         plan.scenes.map(_.sceneNumber) shouldBe (1 to 6).toList
+    }
+  }
+
+  behavior of "HierarchicalStoryboardPlannerCapability (SingleCallByLength)"
+
+  it should "make a single call with 4-5 scenes hint for short stories" in {
+    val recorder = new RecordingPlanner(scenesPerCall = 4)
+    val splitter = new StubSplitter
+    val planner = new HierarchicalStoryboardPlannerCapability(
+      basePlanner = recorder,
+      actSplitter = splitter,
+      policy = PlanningPolicy.SingleCallByLength,
+      twoActsThresholdChars = 650,
+      threeActsThresholdChars = 1300
+    )
+
+    val shortStory = "Un breve racconto di esplorazione spaziale sotto la soglia."
+    val result = boundary:
+      planner.createStoryboard(shortStory)
+
+    inside(result) {
+      case plan: StoryboardPlan =>
+        splitter.lastTargetActs shouldBe 0
+        recorder.receivedPrompts should have size 1
+        recorder.receivedPrompts.head should include("between 4 and 5 distinct scenes/images")
+        recorder.receivedPrompts.head should include(shortStory)
+        plan.scenes should have size 4
+        plan.styleBible shouldBe "Local style"
+    }
+  }
+
+  it should "make a single call with 7-9 scenes hint for medium stories without splitting into acts" in {
+    val recorder = new RecordingPlanner(scenesPerCall = 8)
+    val splitter = new StubSplitter
+    val planner = new HierarchicalStoryboardPlannerCapability(
+      basePlanner = recorder,
+      actSplitter = splitter,
+      policy = PlanningPolicy.SingleCallByLength,
+      twoActsThresholdChars = 100,
+      threeActsThresholdChars = 500
+    )
+
+    val mediumStory = "A" * 200
+    val result = boundary:
+      planner.createStoryboard(mediumStory)
+
+    inside(result) {
+      case plan: StoryboardPlan =>
+        splitter.lastTargetActs shouldBe 0
+        recorder.receivedPrompts should have size 1
+        recorder.receivedPrompts.head should include("between 7 and 9 distinct scenes/images")
+        recorder.receivedPrompts.head should include(mediumStory)
+        plan.scenes should have size 8
+    }
+  }
+
+  it should "make a single call with 10-12 scenes hint for long stories without splitting into acts" in {
+    val recorder = new RecordingPlanner(scenesPerCall = 11)
+    val splitter = new StubSplitter
+    val planner = new HierarchicalStoryboardPlannerCapability(
+      basePlanner = recorder,
+      actSplitter = splitter,
+      policy = PlanningPolicy.SingleCallByLength,
+      twoActsThresholdChars = 100,
+      threeActsThresholdChars = 300
+    )
+
+    val longStory = "B" * 400
+    val result = boundary:
+      planner.createStoryboard(longStory)
+
+    inside(result) {
+      case plan: StoryboardPlan =>
+        splitter.lastTargetActs shouldBe 0
+        recorder.receivedPrompts should have size 1
+        recorder.receivedPrompts.head should include("between 10 and 12 distinct scenes/images")
+        recorder.receivedPrompts.head should include(longStory)
+        plan.scenes should have size 11
     }
   }

@@ -16,21 +16,27 @@ final class GroqStoryboardPlannerCapability(
                                              preferredModelOpt: Option[String] = None
                                            ) extends StoryboardPlannerCapability:
 
+  @volatile private var cachedModelOpt: Option[String] = preferredModelOpt
+
   override def createStoryboard(story: String)(using Label[AIDirectorError]): StoryboardPlan =
     val cleanStory = story.trim
     if cleanStory.isEmpty then
-      break(AIDirectorError("La descrizione della storia non può essere vuota."))
+      break(AIDirectorError("Story description cannot be empty."))
 
     val groqKey = groqKeyOpt.getOrElse(
-      break(AIDirectorError("Variabile d'ambiente GROQ_API_KEY mancante."))
+      break(AIDirectorError("Missing GROQ_API_KEY environment variable."))
     )
 
-    val modelId = preferredModelOpt.getOrElse(resolveBestGroqModel(groqKey))
+    val modelId = cachedModelOpt.getOrElse {
+      val resolved = resolveBestGroqModel(groqKey)
+      cachedModelOpt = Some(resolved)
+      resolved
+    }
 
     val systemInstruction =
       "Sei un regista cinematografico esperto per un sistema multi-agente. " +
-        "Analizza l'intera storia dall'inizio alla fine, dividila in 4 o 5 scene cronologiche distinte " +
-        "che coprano tutti gli eventi della trama (introduzione, incontro/sviluppo, azione centrale, finale) " +
+        "Analizza l'intera storia dall'inizio alla fine, dividila nel numero di scene cronologiche distinte richiesto nel prompt dell'utente " +
+        "(oppure in 4 o 5 scene se non specificato) che coprano tutti gli eventi della trama (introduzione, incontro/sviluppo, azione centrale, finale) " +
         "e invoca il tool dispatch_visual_artists una sola volta passando TUTTE le scene nell'array scenes. " +
         "REGOLA VISIVA FONDAMENTALE: visual_style_bible deve contenere SOLO la tecnica artistica, la palette colori, " +
         "l'illuminazione e l'aspetto base del protagonista (MAI oggetti, luoghi o personaggi che appaiono solo nelle scene successive). " +
@@ -69,7 +75,7 @@ final class GroqStoryboardPlannerCapability(
          |            },
          |            "scenes": {
          |              "type": "array",
-         |              "description": "Elenco cronologico completo delle scene (da 4 a 5 scene che coprono tutta la storia).",
+         |              "description": "Elenco cronologico completo delle scene che coprono tutta la storia (rispettando il numero o intervallo di scene richiesto nel prompt, oppure 4-5 scene di default).",
          |              "items": {
          |                "type": "object",
          |                "properties": {
@@ -105,8 +111,8 @@ final class GroqStoryboardPlannerCapability(
 
       val response = SharedHttpClient.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8))
       if response.statusCode() == 200 then response.body()
-      else break(AIDirectorError(s"Errore Groq (HTTP ${response.statusCode()}): ${response.body().take(250)}"))
-    }.getOrElse(break(AIDirectorError("Errore di rete durante la chiamata a Groq.")))
+      else break(AIDirectorError(s"Groq API error (HTTP ${response.statusCode()}): ${response.body().take(250)}"))
+    }.getOrElse(break(AIDirectorError("Network error while calling Groq API.")))
 
     parseStoryboardFromGroq(responseBody)
 
@@ -121,11 +127,11 @@ final class GroqStoryboardPlannerCapability(
 
       val response = SharedHttpClient.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8))
       if response.statusCode() == 200 then response.body()
-      else break(AIDirectorError(s"Impossibile leggere i modelli Groq (HTTP ${response.statusCode()})."))
-    }.getOrElse(break(AIDirectorError("Errore di rete nel recupero dei modelli Groq.")))
+      else break(AIDirectorError(s"Unable to fetch Groq models (HTTP ${response.statusCode()})."))
+    }.getOrElse(break(AIDirectorError("Network error while fetching Groq models.")))
 
     val root = MiniJson.parse(body).getOrElse(
-      break(AIDirectorError("Risposta JSON non valida dall'endpoint modelli Groq."))
+      break(AIDirectorError("Invalid JSON response from Groq models endpoint."))
     )
 
     val ids = for
@@ -140,11 +146,11 @@ final class GroqStoryboardPlannerCapability(
     ids.distinct
       .sortBy(id => -GroqStoryboardPlannerCapability.scoreGroqModel(id))
       .headOption
-      .getOrElse(break(AIDirectorError("Nessun modello chat disponibile sul tuo account Groq.")))
+      .getOrElse(break(AIDirectorError("No chat model available on your Groq account.")))
 
   private[ai] def parseStoryboardFromGroq(responseBody: String)(using Label[AIDirectorError]): StoryboardPlan =
     val root = MiniJson.parse(responseBody).getOrElse(
-      break(AIDirectorError("Risposta JSON Groq non parsabile."))
+      break(AIDirectorError("Unparseable Groq JSON response."))
     )
 
     val toolCalls = for
@@ -160,11 +166,11 @@ final class GroqStoryboardPlannerCapability(
     yield argsStr
 
     val argsJsonStr = toolCalls.headOption.getOrElse(
-      break(AIDirectorError(s"Nessuna tool_call trovata nella risposta Groq: ${responseBody.take(300)}"))
+      break(AIDirectorError(s"No tool_call found in Groq response: ${responseBody.take(300)}"))
     )
 
     val argsObj = MiniJson.parse(argsJsonStr).toOption.flatMap(_.obj).getOrElse(
-      break(AIDirectorError("Argomenti della tool_call dispatch_visual_artists non validi."))
+      break(AIDirectorError("Invalid arguments in dispatch_visual_artists tool_call."))
     )
 
     val styleBible = argsObj.get("visual_style_bible").flatMap(_.str).getOrElse("")
@@ -184,7 +190,7 @@ final class GroqStoryboardPlannerCapability(
     }.sortBy(_.sceneNumber)
 
     if directives.isEmpty then
-      break(AIDirectorError("Lo storyboard generato non contiene alcuna scena valida."))
+      break(AIDirectorError("Generated storyboard contains no valid scenes."))
 
     StoryboardPlan(styleBible, directives)
 

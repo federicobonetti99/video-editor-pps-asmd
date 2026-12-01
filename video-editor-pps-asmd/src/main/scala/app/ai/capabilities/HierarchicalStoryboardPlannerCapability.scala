@@ -5,9 +5,14 @@ import core.model.VideoEffect
 import scala.util.boundary
 import scala.util.boundary.{Label, break}
 
+enum PlanningPolicy:
+  case SingleCallByLength
+  case HierarchicalActs
+
 final class HierarchicalStoryboardPlannerCapability(
                                                      basePlanner: StoryboardPlannerCapability,
                                                      actSplitter: StoryActSplitterCapability,
+                                                     policy: PlanningPolicy = PlanningPolicy.SingleCallByLength,
                                                      twoActsThresholdChars: Int = 650,
                                                      threeActsThresholdChars: Int = 1300,
                                                      interActDelayMillis: Long = 1500L,
@@ -17,22 +22,37 @@ final class HierarchicalStoryboardPlannerCapability(
   override def createStoryboard(story: String)(using Label[AIDirectorError]): StoryboardPlan =
     val cleanStory = story.trim
     if cleanStory.isEmpty then
-      break(AIDirectorError("La descrizione della storia non può essere vuota."))
+      break(AIDirectorError("Story description cannot be empty."))
 
-    if cleanStory.length <= twoActsThresholdChars then
-      basePlanner.createStoryboard(cleanStory)
-    else
-      val targetActs = if cleanStory.length > threeActsThresholdChars then 3 else 2
-      val breakdown = actSplitter.splitIntoActs(cleanStory, targetActs)
+    policy match
+      case PlanningPolicy.SingleCallByLength =>
+        val lengthScaledPrompt = buildLengthScaledPrompt(cleanStory)
+        basePlanner.createStoryboard(lengthScaledPrompt)
 
-      val subPlans = breakdown.acts.zipWithIndex.map { case (act, idx) =>
-        if idx > 0 && interActDelayMillis > 0L then
-          Thread.sleep(interActDelayMillis)
-        val actPrompt = buildActPrompt(act, breakdown.acts.size, breakdown.globalStyleBible)
-        executeActWithRetry(actPrompt, act.actNumber, maxRetriesPerAct)
-      }
+      case PlanningPolicy.HierarchicalActs =>
+        if cleanStory.length <= twoActsThresholdChars then
+          basePlanner.createStoryboard(cleanStory)
+        else
+          val targetActs = if cleanStory.length > threeActsThresholdChars then 3 else 2
+          val breakdown = actSplitter.splitIntoActs(cleanStory, targetActs)
 
-      mergeSubPlans(breakdown.globalStyleBible, subPlans)
+          val subPlans = breakdown.acts.zipWithIndex.map { case (act, idx) =>
+            if idx > 0 && interActDelayMillis > 0L then
+              Thread.sleep(interActDelayMillis)
+            val actPrompt = buildActPrompt(act, breakdown.acts.size, breakdown.globalStyleBible)
+            executeActWithRetry(actPrompt, act.actNumber, maxRetriesPerAct)
+          }
+
+          mergeSubPlans(breakdown.globalStyleBible, subPlans)
+
+  private def buildLengthScaledPrompt(cleanStory: String): String =
+    val (minScenes, maxScenes) =
+      if cleanStory.length <= twoActsThresholdChars then (4, 5)
+      else if cleanStory.length <= threeActsThresholdChars then (7, 9)
+      else (10, 12)
+
+    s"Generate a complete storyboard with between $minScenes and $maxScenes distinct scenes/images covering the entire story chronologically.\n" +
+      s"Story:\n$cleanStory"
 
   private def executeActWithRetry(
                                    actPrompt: String,
@@ -50,17 +70,17 @@ final class HierarchicalStoryboardPlannerCapability(
           Thread.sleep(backoffMs)
           executeActWithRetry(actPrompt, actNumber, remainingRetries - 1)
         else
-          break(AIDirectorError(s"Errore nella regia dell'Atto $actNumber: ${err.reason}"))
+          break(AIDirectorError(s"Error directing Act $actNumber: ${err.reason}"))
 
   private def buildActPrompt(act: StoryAct, totalActs: Int, globalStyleBible: String): String =
     val styleConstraint =
       if globalStyleBible.trim.nonEmpty then
-        s"Vincolo visivo obbligatorio (mantieni identici protagonista e stile): ${globalStyleBible.trim}\n"
+        s"Mandatory visual constraint (keep protagonist and visual style identical): ${globalStyleBible.trim}\n"
       else ""
 
-    s"Atto ${act.actNumber} di $totalActs (${act.title}).\n" +
+    s"Act ${act.actNumber} of $totalActs (${act.title}).\n" +
       styleConstraint +
-      s"Trama di questo atto:\n${act.summary}"
+      s"Plot for this act:\n${act.summary}"
 
   private def mergeSubPlans(globalStyleBible: String, plans: List[StoryboardPlan])(using Label[AIDirectorError]): StoryboardPlan =
     val mergedDirectives = plans.zipWithIndex.flatMap { case (plan, actIdx) =>
@@ -77,7 +97,7 @@ final class HierarchicalStoryboardPlannerCapability(
     }
 
     if mergedDirectives.isEmpty then
-      break(AIDirectorError("Impossibile unire gli storyboard dei singoli atti: nessuna scena prodotta."))
+      break(AIDirectorError("Cannot merge act storyboards: no scenes produced."))
 
     val resolvedStyleBible =
       if globalStyleBible.trim.nonEmpty then globalStyleBible.trim
