@@ -49,7 +49,7 @@ final class GroqStoryboardPlannerCapability(
         "usa pan_down se lo sguardo scende verso il basso (discesa, caduta, vista dall'alto); " +
         "usa shake (vibrazione molto lieve) se la scena è agitata, frenetica, drammatica o d'azione (esplosioni, corsa, battaglia, paura); " +
         "usa zoom_in come scelta predefinita per scene calme, introspettive, dialoghi o focus sui dettagli. " +
-        "Scrivi narration in italiano scorrevole e coinvolgente per il doppiaggio."
+        "REGOLA NARRAZIONE (narration): per OGNI singola scena, scrivi una voce fuori campo in italiano ricca, evocativa e ben articolata di almeno 2 frasi complete (circa 25-40 parole per scena), evitando didascalie telegrafiche."
 
     val payload =
       s"""{
