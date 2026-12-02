@@ -66,7 +66,8 @@ class TimelineController:
   private val inputHandler = new InputHandler(
     onTogglePlayback = () => handleTogglePlayback(),
     onUndo = () => handleUndo(),
-    onRedo = () => handleRedo()
+    onRedo = () => handleRedo(),
+    onDeleteSelected = () => handleDelete()
   )
 
   view.onKeyReleased = (event: scalafx.scene.input.KeyEvent) => inputHandler.handleKeyEvent(event)

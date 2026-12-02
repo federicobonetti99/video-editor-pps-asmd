@@ -36,24 +36,31 @@ final class HttpIntentParserCapability(
         "Analizza la richiesta dell'utente e invoca SEMPRE uno dei tool disponibili:\n" +
         "- generate_image: creare/generare un'immagine (traduci 'prompt' in inglese).\n" +
         "- generate_speech: generare una voce parlata / voiceover da un testo (estrai in 'text' la frase esatta da far pronunciare nella lingua richiesta).\n" +
-        "- cut_clip: tagliare/dividere una clip al secondo 'timestamp' (-1.0 se al cursore).\n" +
-        "- apply_effect: applicare un nuovo effetto ('ZoomIn', 'Shake', 'FadeIn', 'Brightness', 'Grayscale', 'Sepia', 'Invert', 'None').\n" +
-        "- adjust_effect: modificare i parametri di un effetto già attivo ('increase', 'decrease', 'set').\n" +
-        "- adjust_audio_volume: modificare il volume dell'audio ('increase', 'decrease', 'set', con 'value' lineare 0.0-2.0).\n" +
+        "- cut_clip: tagliare/dividere una clip. Se l'utente dice 'dove ho il cursore', 'al cursore', 'qui', 'a questo punto' o non indica un secondo preciso, imposta timestamp=-1.0 (e at_cursor=true). Se indica un secondo assoluto (es. 'a 3 secondi', 'al secondo 4.5'), imposta timestamp con quel valore numerico.\n" +
+        "- apply_effect: applicare un nuovo effetto visivo ('ZoomIn', 'Shake', 'FadeIn', 'Brightness', 'Grayscale', 'Sepia', 'Invert', 'None'). Quando specificato o riferito alla clip attiva/selezionata, l'operazione va applicata SOLO sulla clip selezionata (scope='selected_clip').\n" +
+        "- adjust_effect: modificare i parametri di un effetto già attivo ('increase', 'decrease', 'set') SOLO sulla clip selezionata quando specificato/riferito alla clip corrente.\n" +
+        "- adjust_audio_volume: modificare il volume audio ('increase', 'decrease', 'set', con 'value' lineare 0.0-2.0).\n" +
         "- add_track: aggiungere una nuova traccia 'video' o 'audio'.\n" +
+        "- remove_clip: eliminare/rimuovere una clip (se riferita alla clip selezionata/corrente, imposta target='selected_clip').\n" +
+        "- move_clip: spostare una clip; se la posizione è 'dove ho il cursore' / 'al cursore', usa target_time=-1.0 (at_cursor=true) e target='selected_clip'.\n" +
+        "- snap_clips: allineare/agganciare le clip tra loro senza buchi (snap).\n" +
         "- remove_silences: rimuovere i silenzi o compattare le tracce.\n" +
         "- undo: annullare l'ultima azione.\n" +
-        "- unknown: qualsiasi altra richiesta non supportata."
+        "- unknown: qualsiasi altra richiesta non supportata.\n" +
+        "REGOLA FONDAMENTALE: quando l'utente menziona 'clip selezionata', 'questa clip', 'clip corrente' o specifica un intervento mirato su una clip, l'azione deve riguardare ESCLUSIVAMENTE la clip selezionata (scope/target = 'selected_clip'). Quando l'utente indica una posizione temporale tramite il cursore ('dove ho il cursore', 'al cursore', 'a cursore'), non inventare un tempo assoluto: usa sempre timestamp = -1.0."
 
     val toolsJson =
       """[
         |  {"type":"function","function":{"name":"generate_image","description":"Genera una nuova immagine.","parameters":{"type":"object","properties":{"prompt":{"type":"string"}},"required":["prompt"]}}},
         |  {"type":"function","function":{"name":"generate_speech","description":"Genera una voce parlata da un testo (Text-to-Speech).","parameters":{"type":"object","properties":{"text":{"type":"string","description":"La frase esatta che la voce deve pronunciare."}},"required":["text"]}}},
-        |  {"type":"function","function":{"name":"cut_clip","description":"Taglia la clip al timestamp.","parameters":{"type":"object","properties":{"timestamp":{"type":"number"}},"required":["timestamp"]}}},
-        |  {"type":"function","function":{"name":"apply_effect","description":"Applica un effetto visivo.","parameters":{"type":"object","properties":{"effect":{"type":"string","enum":["ZoomIn","Shake","FadeIn","Brightness","Grayscale","Sepia","Invert","None"]}},"required":["effect"]}}},
-        |  {"type":"function","function":{"name":"adjust_effect","description":"Modifica i parametri dell'effetto attivo.","parameters":{"type":"object","properties":{"direction":{"type":"string","enum":["increase","decrease","set"]},"parameter":{"type":"string","enum":["intensity","frequency","scale","duration","brightness"]},"amount":{"type":"number"}},"required":["direction"]}}},
-        |  {"type":"function","function":{"name":"adjust_audio_volume","description":"Modifica il volume audio.","parameters":{"type":"object","properties":{"direction":{"type":"string","enum":["increase","decrease","set"]},"value":{"type":"number"}},"required":["direction"]}}},
+        |  {"type":"function","function":{"name":"cut_clip","description":"Taglia/divide la clip selezionata a un timestamp assoluto in secondi oppure dove si trova il cursore (timestamp = -1.0).","parameters":{"type":"object","properties":{"timestamp":{"type":"number","description":"Secondo assoluto (es. 2.5) oppure -1.0 se il taglio va fatto dove si trova il cursore ('dove ho il cursore', 'al cursore')."},"at_cursor":{"type":"boolean","description":"True se l'utente chiede di tagliare dove si trova il cursore anziché a un tempo assoluto."},"scope":{"type":"string","enum":["selected_clip"],"description":"Applica il taglio esclusivamente alla clip selezionata."}},"required":["timestamp"]}}},
+        |  {"type":"function","function":{"name":"apply_effect","description":"Applica un effetto visivo esclusivamente alla clip selezionata.","parameters":{"type":"object","properties":{"effect":{"type":"string","enum":["ZoomIn","Shake","FadeIn","Brightness","Grayscale","Sepia","Invert","None"]},"scope":{"type":"string","enum":["selected_clip"],"description":"L'effetto si applica solo sulla clip selezionata."}},"required":["effect"]}}},
+        |  {"type":"function","function":{"name":"adjust_effect","description":"Modifica i parametri dell'effetto attivo esclusivamente sulla clip selezionata.","parameters":{"type":"object","properties":{"direction":{"type":"string","enum":["increase","decrease","set"]},"parameter":{"type":"string","enum":["intensity","frequency","scale","duration","brightness"]},"amount":{"type":"number"},"scope":{"type":"string","enum":["selected_clip"],"description":"La modifica si applica solo sulla clip selezionata."}},"required":["direction"]}}},
+        |  {"type":"function","function":{"name":"adjust_audio_volume","description":"Modifica il volume audio (sulla clip/traccia selezionata se specificato).","parameters":{"type":"object","properties":{"direction":{"type":"string","enum":["increase","decrease","set"]},"value":{"type":"number"},"scope":{"type":"string","enum":["selected_clip","all"]}},"required":["direction"]}}},
         |  {"type":"function","function":{"name":"add_track","description":"Aggiunge una traccia video o audio.","parameters":{"type":"object","properties":{"track_type":{"type":"string","enum":["video","audio"]}},"required":["track_type"]}}},
+        |  {"type":"function","function":{"name":"remove_clip","description":"Rimuove/elimina la clip selezionata.","parameters":{"type":"object","properties":{"scope":{"type":"string","enum":["selected_clip"]}},"required":[]}}},
+        |  {"type":"function","function":{"name":"move_clip","description":"Sposta la clip selezionata a un tempo assoluto o dove si trova il cursore (target_time = -1.0).","parameters":{"type":"object","properties":{"target_time":{"type":"number","description":"Posizione temporale in secondi, oppure -1.0 per spostare dove si trova il cursore."},"at_cursor":{"type":"boolean","description":"True se la destinazione è la posizione attuale del cursore."},"scope":{"type":"string","enum":["selected_clip"]}},"required":["target_time"]}}},
+        |  {"type":"function","function":{"name":"snap_clips","description":"Allinea e compatta le clip adiacenti senza spazi vuoti.","parameters":{"type":"object","properties":{"scope":{"type":"string","enum":["selected_track","all_tracks"]}},"required":[]}}},
         |  {"type":"function","function":{"name":"remove_silences","description":"Compatta le clip rimuovendo i silenzi.","parameters":{"type":"object","properties":{}}}},
         |  {"type":"function","function":{"name":"undo","description":"Annulla l'ultima azione.","parameters":{"type":"object","properties":{}}}},
         |  {"type":"function","function":{"name":"unknown","description":"Comando non riconosciuto.","parameters":{"type":"object","properties":{}}}}
@@ -208,7 +215,12 @@ final class HttpIntentParserCapability(
         UserIntent.GenerateSpeech(speechText)
 
       case "cut_clip" =>
-        val ts = argsObj.get("timestamp").flatMap(_.double).getOrElse(-1.0)
+        val atCursor =
+          argsObj.get("at_cursor").flatMap(_.str).map(_.trim.toLowerCase).contains("true") ||
+            argsObj.get("at_cursor").flatMap(_.double).exists(_ != 0.0)
+        val ts =
+          if atCursor then -1.0
+          else argsObj.get("timestamp").flatMap(_.double).getOrElse(-1.0)
         UserIntent.CutClip(ts)
 
       case "apply_effect" =>
@@ -229,6 +241,9 @@ final class HttpIntentParserCapability(
           case Some("audio") => TrackType.Audio
           case _             => TrackType.Video
         UserIntent.AddTrack(tType)
+
+      case "snap_clips" =>
+        UserIntent.RemoveSilences
 
       case "remove_silences" =>
         UserIntent.RemoveSilences

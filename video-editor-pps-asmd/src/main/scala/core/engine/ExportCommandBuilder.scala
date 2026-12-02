@@ -54,15 +54,16 @@ object ExportCommandBuilder:
             ("'iw/2-(iw/zoom/2)'", s"'(ih-ih/$z)*(1-$pExpr)'")
         Some(s"scale=iw*2:ih*2,zoompan=z=$z:x=$xExpr:y=$yExpr:d=1:s=${width}x${height}:fps=$fps")
       case VideoEffect.Shake(intensity, frequency) =>
-        val offsetInt = Math.max(2, (intensity.toInt * 2) / 2)
-        val wx = fmt(2 * Math.PI * frequency, 4)
-        val wy = fmt(2 * Math.PI * (frequency * 1.3), 4)
-        val intVal = fmt(intensity, 2)
-        val cropW = s"iw-$offsetInt"
-        val cropH = s"ih-$offsetInt"
-        val xExpr = s"trunc(($intVal+$intVal*sin($wx*t))/2)*2"
-        val yExpr = s"trunc(($intVal+$intVal*cos($wy*t))/2)*2"
-        Some(s"crop=w=$cropW:h=$cropH:x=$xExpr:y=$yExpr")
+        val resScale = Math.max(0.5, height / 720.0)
+        val amp = Math.max(2.0, Math.abs(intensity) * resScale)
+        val margin = Math.max(4, (Math.ceil(amp * 2.0).toInt + 1) / 2 * 2)
+        val freq = Math.max(0.5, frequency)
+        val wx = fmt(2.0 * Math.PI * freq, 4)
+        val wy = fmt(2.0 * Math.PI * (freq * 1.3), 4)
+        val ampStr = fmt(amp, 3)
+        val xExpr = s"($ampStr+($ampStr*sin($wx*t)))"
+        val yExpr = s"($ampStr+($ampStr*cos($wy*t)))"
+        Some(s"crop=w=iw-$margin:h=ih-$margin:x=$xExpr:y=$yExpr,scale=${width}:${height}:flags=lanczos")
 
   def buildCommand(timeline: Timeline, settings: ExportSettings): ExportCommand =
     val videoClipsWithTrack = timeline.videoTracks.sortBy(_.id).flatMap(t => t.clips.map(c => (t.id, c)))
