@@ -44,6 +44,33 @@ object TimelineEngine:
   def cutVideoClip(timeline: Timeline, trackId: Int, clipIndex: Int, relativeCutTime: Double): Timeline =
     modifyVideoTrack(timeline, trackId)(track => track.copy(clips = cutClipGeneric(track.clips, clipIndex, relativeCutTime)))
 
+  def fillClipSpace(timeline: Timeline, trackId: Int, clipIndex: Int): Timeline =
+    modifyVideoTrack(timeline, trackId): track =>
+      if track.clips.isDefinedAt(clipIndex) then
+        val sorted = track.clips.sortBy(_.startTime)
+        val target = track.clips(clipIndex)
+        val targetPos = sorted.indexWhere(_.isSameAs(target))
+        if targetPos < 0 then track
+        else
+          val nextStartOpt = sorted.lift(targetPos + 1).map(_.startTime)
+          val maxDurationToNext = nextStartOpt.map(nextStart => Math.max(0.0, nextStart - target.startTime))
+          val candidateDuration = target match
+            case _: ImageClip =>
+              maxDurationToNext.getOrElse(Double.PositiveInfinity)
+            case _ =>
+              val maxAvailableFromSource = Math.max(0.0, target.sourceLength - target.trimStart)
+              maxDurationToNext match
+                case Some(gapDuration) => Math.min(gapDuration, maxAvailableFromSource)
+                case None              => maxAvailableFromSource
+          val newDuration = Math.max(target.duration, candidateDuration)
+          if newDuration <= target.duration || newDuration.isInfinite then track
+          else
+            val updatedTarget = target.withTiming(target.timing.copy(duration = newDuration))
+            val updatedClips = track.clips.map: clip =>
+              if clip.isSameAs(target) then updatedTarget else clip
+            track.copy(clips = updatedClips)
+      else track
+
   def snapVideoClips(timeline: Timeline, trackId: Int): Timeline =
     modifyVideoTrack(timeline, trackId)(track => track.copy(clips = snapClipsGeneric(track.clips)))
 

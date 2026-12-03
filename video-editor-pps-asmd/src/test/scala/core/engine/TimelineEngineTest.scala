@@ -476,3 +476,55 @@ class TimelineEngineTest extends AnyFunSuite with Matchers:
     clips(1).duration shouldBe 3.5
     clips(1).startTime shouldBe 2.5
   }
+
+  test("fillClipSpace extends a clip to fill the gap up to the next clip on the track") {
+    val clip1 = VideoClip("v1.mp4", startTime = 0.0, trimStart = 0.0, duration = 4.0, sourceLength = 20.0, effect = VideoEffect.None)
+    val clip2 = VideoClip("v2.mp4", startTime = 10.0, trimStart = 0.0, duration = 5.0, sourceLength = 10.0, effect = VideoEffect.None)
+    val timeline = Timeline(videoTracks = List(VideoTrack(1, List(clip1, clip2))), audioTracks = Nil)
+
+    val updated = TimelineEngine.fillClipSpace(timeline, trackId = 1, clipIndex = 0)
+    val clips = updated.videoTracks.head.clips
+
+    clips(0).duration shouldBe 10.0
+    clips(0).endTime shouldBe 10.0
+    clips(1).startTime shouldBe 10.0
+  }
+
+  test("fillClipSpace caps duration to available source length when source is shorter than the gap") {
+    val clip1 = VideoClip("v1.mp4", startTime = 0.0, trimStart = 2.0, duration = 3.0, sourceLength = 8.0, effect = VideoEffect.None)
+    val clip2 = VideoClip("v2.mp4", startTime = 15.0, trimStart = 0.0, duration = 5.0, sourceLength = 10.0, effect = VideoEffect.None)
+    val timeline = Timeline(videoTracks = List(VideoTrack(1, List(clip1, clip2))), audioTracks = Nil)
+
+    val updated = TimelineEngine.fillClipSpace(timeline, trackId = 1, clipIndex = 0)
+    val updatedClip1 = updated.videoTracks.head.clips.head
+
+    updatedClip1.duration shouldBe 6.0
+    updatedClip1.endTime shouldBe 6.0
+  }
+
+  test("fillClipSpace leaves timeline unchanged when there is no gap before the next clip") {
+    val clip1 = VideoClip("v1.mp4", startTime = 0.0, trimStart = 0.0, duration = 5.0, sourceLength = 20.0, effect = VideoEffect.None)
+    val clip2 = VideoClip("v2.mp4", startTime = 5.0, trimStart = 0.0, duration = 5.0, sourceLength = 10.0, effect = VideoEffect.None)
+    val timeline = Timeline(videoTracks = List(VideoTrack(1, List(clip1, clip2))), audioTracks = Nil)
+
+    val updated = TimelineEngine.fillClipSpace(timeline, trackId = 1, clipIndex = 0)
+
+    updated shouldBe timeline
+  }
+
+  test("fillClipSpace returns untouched timeline on invalid trackId or clipIndex") {
+    val timeline = Timeline(videoTracks = List(VideoTrack(1, List(sampleClip))), audioTracks = Nil)
+
+    TimelineEngine.fillClipSpace(timeline, trackId = 99, clipIndex = 0) shouldBe timeline
+    TimelineEngine.fillClipSpace(timeline, trackId = 1, clipIndex = 42) shouldBe timeline
+  }
+
+  test("fillClipSpace preserves immutability of the original timeline") {
+    val clip1 = VideoClip("v1.mp4", startTime = 0.0, trimStart = 0.0, duration = 4.0, sourceLength = 20.0, effect = VideoEffect.None)
+    val clip2 = VideoClip("v2.mp4", startTime = 10.0, trimStart = 0.0, duration = 5.0, sourceLength = 10.0, effect = VideoEffect.None)
+    val timeline = Timeline(videoTracks = List(VideoTrack(1, List(clip1, clip2))), audioTracks = Nil)
+
+    val _ = TimelineEngine.fillClipSpace(timeline, trackId = 1, clipIndex = 0)
+
+    timeline.videoTracks.head.clips.head.duration shouldBe 4.0
+  }
