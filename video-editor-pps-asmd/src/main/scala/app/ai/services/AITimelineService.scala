@@ -153,6 +153,12 @@ object AITimelineService:
       case UserIntent.RemoveSilences =>
         AIActionOutcome.UpdatedTimeline(TimelineEngine.snapAllTracks(timeline))
 
+      case UserIntent.FillClipSpace =>
+        val (targetTrackId, targetIdx, _) = findTargetVideoClip(timeline, trackId)
+        AIActionOutcome.UpdatedTimeline(
+          TimelineEngine.fillClipSpace(timeline, targetTrackId, targetIdx)
+        )
+
       case UserIntent.Unknown(raw) =>
         break(AIGenerationError(s"Comando non riconosciuto: $raw"))
 

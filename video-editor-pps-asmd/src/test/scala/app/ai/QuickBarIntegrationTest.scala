@@ -143,3 +143,22 @@ class QuickBarIntegrationTest extends AnyFlatSpec with Matchers:
         clips(1).timing.startTime shouldBe (4.0 +- 0.01)
     }
   }
+
+  it should "fill available empty space around the current clip when requested in natural language" taggedAs IntegrationTest in withRealGroqParser {
+    val first = ImageClip.create("file:///a.png", startTime = 0.0, duration = 2.0)
+    val target = ImageClip.create("file:///b.png", startTime = 4.0, duration = 2.0)
+    val third = ImageClip.create("file:///c.png", startTime = 9.0, duration = 2.0)
+    val base = List(first, target, third).foldLeft(Timeline.default)((tl, c) => TimelineEngine.addVideoClip(tl, 1, c))
+    val initial = base.copy(currentTime = 5.0)
+
+    val result = boundary[AIGenerationError | AIParseError | AIActionOutcome]:
+      AITimelineService.processAndApply("fill the empty space around the current clip", initial)
+
+    inside(result) {
+      case AIActionOutcome.UpdatedTimeline(updated) =>
+        val clips = updated.videoTracks.head.clips
+        clips should have length 3
+        clips(1).timing.startTime shouldBe (2.0 +- 0.01)
+        clips(1).timing.duration shouldBe (7.0 +- 0.01)
+    }
+  }

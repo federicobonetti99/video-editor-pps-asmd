@@ -45,6 +45,7 @@ final class HttpIntentParserCapability(
         "- move_clip: spostare una clip; se la posizione è 'dove ho il cursore' / 'al cursore', usa target_time=-1.0 (at_cursor=true) e target='selected_clip'.\n" +
         "- snap_clips: allineare/agganciare le clip tra loro senza buchi (snap).\n" +
         "- remove_silences: rimuovere i silenzi o compattare le tracce.\n" +
+        "- fill_clip_space: estendere/riempire gli spazi vuoti adiacenti (prima e/o dopo) attorno alla clip corrente/selezionata senza sovrapporsi ad altre clip.\n" +
         "- undo: annullare l'ultima azione.\n" +
         "- unknown: qualsiasi altra richiesta non supportata.\n" +
         "REGOLA FONDAMENTALE: quando l'utente menziona 'clip selezionata', 'questa clip', 'clip corrente' o specifica un intervento mirato su una clip, l'azione deve riguardare ESCLUSIVAMENTE la clip selezionata (scope/target = 'selected_clip'). Quando l'utente indica una posizione temporale tramite il cursore ('dove ho il cursore', 'al cursore', 'a cursore'), non inventare un tempo assoluto: usa sempre timestamp = -1.0."
@@ -62,6 +63,7 @@ final class HttpIntentParserCapability(
         |  {"type":"function","function":{"name":"move_clip","description":"Sposta la clip selezionata a un tempo assoluto o dove si trova il cursore (target_time = -1.0).","parameters":{"type":"object","properties":{"target_time":{"type":"number","description":"Posizione temporale in secondi, oppure -1.0 per spostare dove si trova il cursore."},"at_cursor":{"type":"boolean","description":"True se la destinazione è la posizione attuale del cursore."},"scope":{"type":"string","enum":["selected_clip"]}},"required":["target_time"]}}},
         |  {"type":"function","function":{"name":"snap_clips","description":"Allinea e compatta le clip adiacenti senza spazi vuoti.","parameters":{"type":"object","properties":{"scope":{"type":"string","enum":["selected_track","all_tracks"]}},"required":[]}}},
         |  {"type":"function","function":{"name":"remove_silences","description":"Compatta le clip rimuovendo i silenzi.","parameters":{"type":"object","properties":{}}}},
+        |  {"type":"function","function":{"name":"fill_clip_space","description":"Allunga la clip corrente o selezionata per riempire gli spazi vuoti adiacenti senza sovrapporsi ad altre clip.","parameters":{"type":"object","properties":{"scope":{"type":"string","enum":["selected_clip","current_clip"]}},"required":[]}}},
         |  {"type":"function","function":{"name":"undo","description":"Annulla l'ultima azione.","parameters":{"type":"object","properties":{}}}},
         |  {"type":"function","function":{"name":"unknown","description":"Comando non riconosciuto.","parameters":{"type":"object","properties":{}}}}
         |]""".stripMargin
@@ -121,7 +123,7 @@ final class HttpIntentParserCapability(
 
   private def scoreToolCallingModel(id: String): Int =
     val lower = id.toLowerCase
-    if lower.contains("whisper") || lower.contains("guard") || lower.contains("tts") || lower.contains("playai") then 0
+    if lower.contains("whisper") || lower.contains("guard") || lower.contains("tts") || lower.contains("playai") || lower.contains("qwen") then 0
     else if lower.contains("llama-3.3-70b") then 100
     else if lower.contains("llama-3.1-8b") then 90
     else if lower.contains("llama-3.1-70b") then 85
@@ -244,6 +246,9 @@ final class HttpIntentParserCapability(
 
       case "snap_clips" =>
         UserIntent.RemoveSilences
+
+      case "fill_clip_space" =>
+        UserIntent.FillClipSpace
 
       case "remove_silences" =>
         UserIntent.RemoveSilences

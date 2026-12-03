@@ -23,6 +23,7 @@ object UserIntent:
                                 value: Option[Double] = None
                               ) extends UserIntent
   case class AddTrack(trackType: TrackType) extends UserIntent
+  case object FillClipSpace extends UserIntent
   case object RemoveSilences extends UserIntent
   case object Undo extends UserIntent
   case class Unknown(rawText: String) extends UserIntent
