@@ -11,6 +11,7 @@ class ToolbarControls(
                        val onDelete: () => Unit = () => (),
                        val onCut: () => Unit = () => (),
                        val onSnap: () => Unit = () => (),
+                       val onFillSpace: () => Unit = () => (),
                        val onAddVideoTrack: () => Unit = () => (),
                        val onAddAudioTrack: () => Unit = () => (),
                        val onPlay: () => Unit = () => (),
@@ -53,6 +54,10 @@ class ToolbarControls(
   val snapButton: Button = new Button("Snap"):
     style = "-fx-background-color: #ff9800; -fx-text-fill: white;"
     onAction = _ => onSnap()
+
+  val fillSpaceButton: Button = new Button("Fill Space"):
+    style = "-fx-background-color: #00acc1; -fx-text-fill: white;"
+    onAction = _ => onFillSpace()
 
   val addVideoTrackButton: Button = new Button("+ Video"):
     style = "-fx-background-color: #3f51b5; -fx-text-fill: white;"
@@ -115,6 +120,7 @@ class ToolbarControls(
     deleteButton,
     cutButton,
     snapButton,
+    fillSpaceButton,
     addVideoTrackButton,
     addAudioTrackButton,
     playButton,

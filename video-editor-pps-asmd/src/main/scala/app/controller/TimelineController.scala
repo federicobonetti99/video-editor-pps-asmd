@@ -46,6 +46,7 @@ class TimelineController:
     onDeleteRequested = () => handleDelete(),
     onCutRequested = cursorTime => handleCut(cursorTime),
     onSnapRequested = () => handleSnap(),
+    onFillSpaceRequested = () => handleFillSpace(),
     onTogglePlaybackRequested = () => handleTogglePlayback(),
     onTimeChanged = newCursorTime => handleTimeChanged(newCursorTime),
     onImportRequested = () => handleImport(),
@@ -399,6 +400,22 @@ class TimelineController:
   private def handleSnap(): Unit =
     val updatedTimeline = TimelineEngine.snapAllTracks(state.get().timeline)
     updateTimelineState(updatedTimeline)
+
+  private def handleFillSpace(): Unit =
+    val current = state.get()
+    view.getSelectedClip match
+      case Some(SelectedClip.SelectedVideo(trackId, selVideo)) =>
+        findVideoTrack(trackId).foreach { track =>
+          val idx = track.clips.indexWhere(_.isSameAs(selVideo))
+          if idx != -1 then
+            val updatedTimeline = TimelineEngine.fillClipSpace(current.timeline, trackId, idx)
+            val updatedClipOpt = updatedTimeline.videoTracks
+              .find(_.id == trackId)
+              .flatMap(_.clips.find(_.isSameAs(selVideo)))
+            view.selectClip(updatedClipOpt.map(c => SelectedClip.SelectedVideo(trackId, c)))
+            updateTimelineState(updatedTimeline)
+        }
+      case _ => ()
 
   private def handleClipMoved(clip: MediaClip, targetTrackId: Int, newTime: Double): Unit =
     val current = state.get()

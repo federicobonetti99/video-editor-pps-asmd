@@ -52,23 +52,36 @@ object TimelineEngine:
         val targetPos = sorted.indexWhere(_.isSameAs(target))
         if targetPos < 0 then track
         else
+          val prevEnd = sorted.lift(targetPos - 1).map(_.endTime).getOrElse(0.0)
+          val gapBefore = Math.max(0.0, target.startTime - prevEnd)
+
           val nextStartOpt = sorted.lift(targetPos + 1).map(_.startTime)
-          val maxDurationToNext = nextStartOpt.map(nextStart => Math.max(0.0, nextStart - target.startTime))
-          val candidateDuration = target match
+          val gapAfterOpt = nextStartOpt.map(nextStart => Math.max(0.0, nextStart - target.endTime))
+
+          val (newStartTime, newDuration) = target match
             case _: ImageClip =>
-              maxDurationToNext.getOrElse(Double.PositiveInfinity)
+              val start = target.startTime - gapBefore
+              val end = nextStartOpt.getOrElse(target.endTime)
+              val dur = Math.max(target.duration, end - start)
+              (start, dur)
             case _ =>
-              val maxAvailableFromSource = Math.max(0.0, target.sourceLength - target.trimStart)
-              maxDurationToNext match
-                case Some(gapDuration) => Math.min(gapDuration, maxAvailableFromSource)
-                case None              => maxAvailableFromSource
-          val newDuration = Math.max(target.duration, candidateDuration)
-          if newDuration <= target.duration || newDuration.isInfinite then track
+              val maxFromSource = Math.max(0.0, target.sourceLength - target.trimStart)
+              val extraFromSource = Math.max(0.0, maxFromSource - target.duration)
+              val extraBefore = Math.min(gapBefore, extraFromSource)
+              val start = target.startTime - extraBefore
+              val remainingExtra = Math.max(0.0, extraFromSource - extraBefore)
+              val extraAfter = gapAfterOpt.map(g => Math.min(g, remainingExtra)).getOrElse(0.0)
+              val dur = target.duration + extraBefore + extraAfter
+              (start, dur)
+
+          if newStartTime == target.startTime && newDuration <= target.duration then track
           else
-            val updatedTarget = target.withTiming(target.timing.copy(duration = newDuration))
+            val updatedTarget = target.withTiming(
+              target.timing.copy(startTime = newStartTime, duration = newDuration)
+            )
             val updatedClips = track.clips.map: clip =>
               if clip.isSameAs(target) then updatedTarget else clip
-            track.copy(clips = updatedClips)
+            track.copy(clips = updatedClips.sortBy(_.startTime))
       else track
 
   def snapVideoClips(timeline: Timeline, trackId: Int): Timeline =
