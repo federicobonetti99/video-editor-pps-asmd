@@ -57,10 +57,10 @@ object ExportDialogUtils:
         contentText = s"Salvato in: ${file.getAbsolutePath}"
       alert.showAndWait()
 
-  def showErrorAlert(errorMessage: String): Unit =
+  def showErrorAlert(errorMessage: String, header: String = "Errore"): Unit =
     Platform.runLater:
       val alert = new Alert(AlertType.Error):
-        title = "Export Error"
-        headerText = "Errore durante l'esportazione FFmpeg"
+        title = "Errore"
+        headerText = header
         contentText = errorMessage
       alert.showAndWait()
