@@ -38,7 +38,11 @@ object AITimelineService:
       case "snap" | "compatta" | "togli silenzi" | "rimuovi silenzi" =>
         UserIntent.RemoveSilences
       case "elimina clip" | "rimuovi clip" | "cancella clip" | "delete clip" =>
-        UserIntent.RemoveClip
+        UserIntent.RemoveClip(None)
+      case "elimina clip audio" | "rimuovi clip audio" | "cancella clip audio" | "elimina audio" =>
+        UserIntent.RemoveClip(Some(TrackType.Audio))
+      case "elimina clip video" | "rimuovi clip video" | "cancella clip video" | "elimina video" =>
+        UserIntent.RemoveClip(Some(TrackType.Video))
       case "muta" | "mute" | "muta audio" =>
         UserIntent.AdjustAudioVolume(AdjustDirection.Set, Some(0.0))
       case "alza volume" | "aumenta volume" =>
@@ -51,6 +55,15 @@ object AITimelineService:
         UserIntent.AddTrack(TrackType.Audio)
       case _ =>
         parser.parse(command)
+
+  private def findTargetAudioClip(timeline: Timeline)(using Label[AIGenerationError]): (Int, Int) =
+    timeline.audioTracks.find(_.clips.nonEmpty) match
+      case Some(track) =>
+        val idxAtCursor = track.clips.indexWhere(_.containsTime(timeline.currentTime))
+        val targetIdx = if idxAtCursor != -1 then idxAtCursor else track.clips.length - 1
+        (track.id, targetIdx)
+      case None =>
+        break(AIGenerationError("Nessuna clip audio presente da eliminare."))
 
   private def executeIntent(
                              intent: UserIntent,
@@ -122,11 +135,35 @@ object AITimelineService:
           TimelineEngine.applyEffectToVideoClip(timeline, targetTrackId, targetIdx, effect)
         )
 
-      case UserIntent.RemoveClip =>
-        val (targetTrackId, targetIdx, _) = findTargetVideoClip(timeline, trackId)
-        AIActionOutcome.UpdatedTimeline(
-          TimelineEngine.removeVideoClip(timeline, targetTrackId, targetIdx)
-        )
+      case UserIntent.RemoveClip(mediaTypeOpt) =>
+        mediaTypeOpt match
+          case Some(TrackType.Audio) =>
+            val (aTrackId, aIdx) = findTargetAudioClip(timeline)
+            AIActionOutcome.UpdatedTimeline(
+              TimelineEngine.removeAudioClip(timeline, aTrackId, aIdx)
+            )
+          case Some(TrackType.Video) =>
+            val (vTrackId, vIdx, _) = findTargetVideoClip(timeline, trackId)
+            AIActionOutcome.UpdatedTimeline(
+              TimelineEngine.removeVideoClip(timeline, vTrackId, vIdx)
+            )
+          case None =>
+            val videoAtCursor = timeline.videoTracks
+              .find(_.id == trackId).orElse(timeline.videoTracks.headOption)
+              .flatMap(t => Option(t.clips.indexWhere(_.containsTime(timeline.currentTime))).filter(_ != -1).map((t.id, _)))
+        
+            videoAtCursor match
+              case Some((vTrackId, vIdx)) =>
+                AIActionOutcome.UpdatedTimeline(TimelineEngine.removeVideoClip(timeline, vTrackId, vIdx))
+              case None =>
+                val audioAtCursor = timeline.audioTracks.find(_.clips.nonEmpty)
+                  .flatMap(t => Option(t.clips.indexWhere(_.containsTime(timeline.currentTime))).filter(_ != -1).map((t.id, _)))
+                audioAtCursor match
+                  case Some((aTrackId, aIdx)) =>
+                    AIActionOutcome.UpdatedTimeline(TimelineEngine.removeAudioClip(timeline, aTrackId, aIdx))
+                  case None =>
+                    val (vTrackId, vIdx, _) = findTargetVideoClip(timeline, trackId)
+                    AIActionOutcome.UpdatedTimeline(TimelineEngine.removeVideoClip(timeline, vTrackId, vIdx))
 
       case UserIntent.AdjustEffect(direction, parameter, amountOpt) =>
         val (targetTrackId, targetIdx, clip) = findTargetVideoClip(timeline, trackId)

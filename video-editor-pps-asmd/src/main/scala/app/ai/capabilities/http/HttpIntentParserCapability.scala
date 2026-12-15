@@ -59,7 +59,7 @@ final class HttpIntentParserCapability(
         |  {"type":"function","function":{"name":"adjust_effect","description":"Modifica i parametri dell'effetto attivo esclusivamente sulla clip selezionata.","parameters":{"type":"object","properties":{"direction":{"type":"string","enum":["increase","decrease","set"]},"parameter":{"type":"string","enum":["intensity","frequency","scale","duration","brightness"]},"amount":{"type":"number"},"scope":{"type":"string","enum":["selected_clip"],"description":"La modifica si applica solo sulla clip selezionata."}},"required":["direction"]}}},
         |  {"type":"function","function":{"name":"adjust_audio_volume","description":"Modifica il volume audio (sulla clip/traccia selezionata se specificato).","parameters":{"type":"object","properties":{"direction":{"type":"string","enum":["increase","decrease","set"]},"value":{"type":"number"},"scope":{"type":"string","enum":["selected_clip","all"]}},"required":["direction"]}}},
         |  {"type":"function","function":{"name":"add_track","description":"Aggiunge una traccia video o audio.","parameters":{"type":"object","properties":{"track_type":{"type":"string","enum":["video","audio"]}},"required":["track_type"]}}},
-        |  {"type":"function","function":{"name":"remove_clip","description":"Rimuove/elimina la clip selezionata.","parameters":{"type":"object","properties":{"scope":{"type":"string","enum":["selected_clip"]}},"required":[]}}},
+        |  {"type":"function","function":{"name":"remove_clip","description":"Rimuove/elimina una clip video o audio.","parameters":{"type":"object","properties":{"media_type":{"type":"string","enum":["video","audio"],"description":"Specifica 'audio' se l'utente chiede di eliminare la clip audio, 'video' per la clip video, o ometti se generico."},"scope":{"type":"string","enum":["selected_clip"]}},"required":[]}}},
         |  {"type":"function","function":{"name":"move_clip","description":"Sposta la clip selezionata a un tempo assoluto o dove si trova il cursore (target_time = -1.0).","parameters":{"type":"object","properties":{"target_time":{"type":"number","description":"Posizione temporale in secondi, oppure -1.0 per spostare dove si trova il cursore."},"at_cursor":{"type":"boolean","description":"True se la destinazione è la posizione attuale del cursore."},"scope":{"type":"string","enum":["selected_clip"]}},"required":["target_time"]}}},
         |  {"type":"function","function":{"name":"snap_clips","description":"Allinea e compatta le clip adiacenti senza spazi vuoti.","parameters":{"type":"object","properties":{"scope":{"type":"string","enum":["selected_track","all_tracks"]}},"required":[]}}},
         |  {"type":"function","function":{"name":"remove_silences","description":"Compatta le clip rimuovendo i silenzi.","parameters":{"type":"object","properties":{}}}},
@@ -226,7 +226,12 @@ final class HttpIntentParserCapability(
         UserIntent.CutClip(ts)
 
       case "remove_clip" =>
-        UserIntent.RemoveClip
+        val mType = argsObj.get("media_type").flatMap(_.str).map(_.trim.toLowerCase) match
+          case Some("audio") => Some(TrackType.Audio)
+          case Some("video") => Some(TrackType.Video)
+          case _             => None
+        UserIntent.RemoveClip(mType)
+
 
 
       case "apply_effect" =>
