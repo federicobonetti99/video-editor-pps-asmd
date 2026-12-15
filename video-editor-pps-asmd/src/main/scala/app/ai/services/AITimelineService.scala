@@ -184,6 +184,11 @@ object AITimelineService:
     name.trim.toLowerCase match
       case "zoomin" | "zoom"                             => VideoEffect.ZoomIn()
       case "shake" | "vibrazione" | "scuotimento"        => VideoEffect.Shake()
+      case "pan" | "panoramica" | "scorrimento"          => VideoEffect.Pan(PanDirection.LeftToRight)
+      case "pan_right" | "pan_lefttoright"               => VideoEffect.Pan(PanDirection.LeftToRight)
+      case "pan_left" | "pan_righttoleft"                => VideoEffect.Pan(PanDirection.RightToLeft)
+      case "pan_up" | "pan_bottomtotop"                  => VideoEffect.Pan(PanDirection.BottomToTop)
+      case "pan_down" | "pan_toptobottom"                => VideoEffect.Pan(PanDirection.TopToBottom)
       case "fadein" | "dissolvenza"                      => VideoEffect.FadeIn()
       case "brightness" | "luminosita" | "luminosità"    => VideoEffect.Brightness()
       case "grayscale" | "biancoenero" | "bianco e nero" => VideoEffect.Grayscale
