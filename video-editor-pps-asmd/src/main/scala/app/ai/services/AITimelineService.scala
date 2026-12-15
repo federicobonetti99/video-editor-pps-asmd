@@ -37,6 +37,8 @@ object AITimelineService:
         UserIntent.CutClip(-1.0)
       case "snap" | "compatta" | "togli silenzi" | "rimuovi silenzi" =>
         UserIntent.RemoveSilences
+      case "elimina clip" | "rimuovi clip" | "cancella clip" | "delete clip" =>
+        UserIntent.RemoveClip
       case "muta" | "mute" | "muta audio" =>
         UserIntent.AdjustAudioVolume(AdjustDirection.Set, Some(0.0))
       case "alza volume" | "aumenta volume" =>
@@ -118,6 +120,12 @@ object AITimelineService:
         val (targetTrackId, targetIdx, _) = findTargetVideoClip(timeline, trackId)
         AIActionOutcome.UpdatedTimeline(
           TimelineEngine.applyEffectToVideoClip(timeline, targetTrackId, targetIdx, effect)
+        )
+
+      case UserIntent.RemoveClip =>
+        val (targetTrackId, targetIdx, _) = findTargetVideoClip(timeline, trackId)
+        AIActionOutcome.UpdatedTimeline(
+          TimelineEngine.removeVideoClip(timeline, targetTrackId, targetIdx)
         )
 
       case UserIntent.AdjustEffect(direction, parameter, amountOpt) =>

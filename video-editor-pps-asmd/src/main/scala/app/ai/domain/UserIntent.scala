@@ -12,6 +12,7 @@ object UserIntent:
   case class GenerateImage(prompt: String) extends UserIntent
   case class GenerateSpeech(text: String) extends UserIntent
   case class CutClip(timestamp: Double) extends UserIntent
+  case object RemoveClip extends UserIntent
   case class ApplyEffect(effectName: String) extends UserIntent
   case class AdjustEffect(
                            direction: AdjustDirection,

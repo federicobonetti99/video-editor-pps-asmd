@@ -225,6 +225,10 @@ final class HttpIntentParserCapability(
           else argsObj.get("timestamp").flatMap(_.double).getOrElse(-1.0)
         UserIntent.CutClip(ts)
 
+      case "remove_clip" =>
+        UserIntent.RemoveClip
+
+
       case "apply_effect" =>
         val effect = argsObj.get("effect").flatMap(_.str).map(_.trim).filter(_.nonEmpty).getOrElse("ZoomIn")
         UserIntent.ApplyEffect(effect)
