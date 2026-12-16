@@ -32,7 +32,7 @@ final class HttpImageGeneratorCapability(
     val endpoint = s"https://api.cloudflare.com/client/v4/accounts/$accountId/ai/run/@cf/black-forest-labs/flux-1-schnell"
     val payload = s"""{"prompt":"${escapeJson(prompt)}","steps":4}"""
 
-    val responseBody = Try {
+    val response = Try {
       val request = HttpRequest.newBuilder()
         .uri(URI.create(endpoint))
         .timeout(Duration.ofSeconds(60))
@@ -41,10 +41,15 @@ final class HttpImageGeneratorCapability(
         .POST(HttpRequest.BodyPublishers.ofString(payload, StandardCharsets.UTF_8))
         .build()
 
-      val response = SharedHttpClient.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8))
+      SharedHttpClient.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8))
+    }.fold(
+      err => break(AIGenerationError(s"Errore di rete Cloudflare (${err.getClass.getSimpleName}: ${Option(err.getMessage).getOrElse("nessun dettaglio")})")),
+      identity
+    )
+
+    val responseBody =
       if response.statusCode() == 200 then response.body()
       else break(AIGenerationError(s"Errore Cloudflare (HTTP ${response.statusCode()}): ${response.body().take(250)}"))
-    }.getOrElse(break(AIGenerationError("Errore di rete durante la chiamata a Cloudflare.")))
 
     val base64Opt = for
       root   <- MiniJson.parse(responseBody).toOption
